@@ -43,7 +43,7 @@ struct Worker {
     void free(const Event& event);
 
     std::optional<std::size_t> find(const std::string& name) const;
-    std::size_t allocated_memory(const Frame& frame) const;
+    void allocated_memory(Event& event) const;
 };
 
 class Trace {

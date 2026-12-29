@@ -74,14 +74,17 @@ void Worker::free(const Event& event) {
     if (it->second.empty()) allocations.erase(it);
 }
 
-std::size_t Worker::allocated_memory(const Frame& frame) const {
-    std::size_t result = 0;
+void Worker::allocated_memory(Event& event) const {
+    auto target = find(event.name);
+    if (!target) throw ProfilingError("No active operation on rank " + std::to_string(event.rank) + ": " + event.name);
+
+    const auto& frame = stack[*target];
+    event.bytes = 0;
+
     for (const auto& entry : allocations)
     for (const auto& allocation : entry.second)
     if (allocation.id >= frame.first_allocation)
-    result += allocation.bytes;
-
-    return result;
+    event.bytes += allocation.bytes;
 }
 
 Trace::Trace(const Config& config) : path(config.output), limit(config.buffer_lines) {
@@ -181,10 +184,7 @@ void Recorder::flag(const Event& event) {
 
 void Recorder::memcheck(Event& event) {
     const auto& worker = workers[event.rank];
-    auto target = worker.find(event.name);
-    if (!target) throw ProfilingError("No active operation on rank " + std::to_string(event.rank) + ": " + event.name);
-
-    event.bytes = worker.allocated_memory(worker.stack[*target]);
+    worker.allocated_memory(event);
     trace.write(event, worker);
 }
 
