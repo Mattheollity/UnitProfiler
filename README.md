@@ -2,15 +2,37 @@
 
 Черновая библиотека C++17 для MPI. Для сборки нужны CMake 3.16+ и MPI с заголовками для C++.
 
+## Сборка и установка библиотеки
+
 ```sh
-cmake -S . -B build -DUNITPROF_ENABLE=ON
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-cd build
-ctest --output-on-failure
-mpiexec -n 3 ./example
+cmake --install build --prefix "$HOME/.local/unitprofiler"
 ```
 
-В другом проекте подключите каталог через `add_subdirectory(UnitProfiler)` и свяжите приложение с целью `unitprof`. Пример в example.cpp.
+## Подключение из корневого CMakeLists.txt приложения
+
+```cmake
+find_package(UnitProfiler CONFIG REQUIRED)
+option(UNITPROF_ENABLE "Enable profiling" ON)
+add_executable(app main.cpp)
+if(UNITPROF_ENABLE)
+  target_link_libraries(app PRIVATE UnitProfiler::UnitProfiler)
+else()
+  target_link_libraries(app PRIVATE UnitProfiler::Disabled)
+endif()
+```
+
+Из каталога приложения выполните
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/.local/unitprofiler"
+cmake --build build
+```
+
+Для подключения без установки укажите `-DUnitProfiler_DIR=/абсолютный/путь/к/UnitProfiler/build`. Обе цели передают пути заголовков, C++17 и MPI. Используйте один режим во всех частях приложения. Файл .unitprof разместите в рабочем каталоге запуска.
+
+Для проверки библиотеки включите `-DUNITPROF_BUILD_TESTS=ON` при её конфигурации, соберите и запустите `ctest --output-on-failure` в каталоге сборки. Пример в example.cpp. Отдельный проект tests/consumer проверяет подключение обеих целей через find_package.
 
 После MPI_Init все ранги вызывают Profiler::run. Последний ранг читает .unitprof из рабочего каталога и рассылает настройки. При включённой записи последний ранг занят регистратором, поэтому для N вычислителей запускайте N+1 процессов. Внутри функции используйте переданный коммуникатор workers для обмена между вычислителями. Коллективные вызовы на MPI_COMM_WORLD могут зависнуть. Профилировщик и блоки действуют только внутри функции. После возврата из run вызывайте MPI_Finalize.
 
@@ -24,7 +46,7 @@ exclude=debug
 
 По одной записи на строку без пробелов вокруг знака равенства. Комментарий начинается с # в начале строки. Файл обязателен при сборке с профилированием. По умолчанию запись включена, файл trace.log перезаписывается. Повторяйте exclude для отключения отдельных блоков. Корневой блок называется global. При enabled=false все ранги вычисляют, события не отправляются.
 
-Сборка с `-DUNITPROF_ENABLE=OFF` не читает конфигурацию и не резервирует ранг. Методы становятся заглушками. Макросы `UNITPROF_SOP(p, "step")`, `UNITPROF_EOP(p)` и `UNITPROF_EOP(p, "step")` дополнительно исключают вычисление аргументов.
+Сборка приложения из примера CMake выше с `-DUNITPROF_ENABLE=OFF` не читает конфигурацию и не резервирует ранг. Методы становятся заглушками. Макросы `UNITPROF_SOP(p, "step")`, `UNITPROF_EOP(p)` и `UNITPROF_EOP(p, "step")` дополнительно исключают вычисление аргументов.
 
 ## События
 
