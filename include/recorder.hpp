@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <optional>
 #include <fstream>
-#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -39,7 +38,7 @@ struct Worker {
     std::size_t next_id = 0;
 
     void start(const Event& event);
-    void end(const Event& event, const std::function<void(const Worker&)>& on_end);
+    void end();
     void allocate(const Event& event);
     void free(const Event& event);
 

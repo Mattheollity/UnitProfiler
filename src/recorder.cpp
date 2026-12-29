@@ -42,14 +42,9 @@ void Worker::start(const Event& event) {
     stack.push_back({event.block, event.name, event.time, total, total, next_id});
 }
 
-void Worker::end(const Event& event, const std::function<void(const Worker&)>& on_end) {
-    auto target = find(event.name);
-    if (!target) throw ProfilingError("Unmatched EOP on rank " + std::to_string(event.rank) + ": " + event.name);
-
-    while (stack.size() > *target) {
-        on_end(*this);
-        stack.pop_back();
-    }
+void Worker::end() {
+    if (stack.empty()) throw ProfilingError("Cannot end operation on empty stack");
+    stack.pop_back();
 }
 
 std::optional<std::size_t> Worker::find(const std::string& name) const {
@@ -154,9 +149,16 @@ void Recorder::start(const Event& event) {
 }
 
 void Recorder::end(const Event& event) {
-    workers[event.rank].end(event, [&](const Worker& worker) {
+    auto& worker = workers[event.rank];
+    auto index = worker.find(event.name);
+
+    if (!index) throw ProfilingError("Unmatched EOP on rank " + std::to_string(event.rank) + ": " + event.name);
+
+    const auto remaining_depth = index.value();
+    while (worker.stack.size() > remaining_depth) {
         trace.write(event, worker);
-    });
+        worker.end();
+    }
 }
 
 void Recorder::allocate(const Event& event) {
