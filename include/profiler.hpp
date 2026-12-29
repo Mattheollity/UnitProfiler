@@ -21,9 +21,11 @@ public:
     void eop(const std::string& name = {}) const;
     void alloc(const std::string& variable, std::size_t size) const;
     void free(const std::string& variable) const;
+    void flag(const std::string& message) const;
+    std::size_t memcheck(const std::string& operation) const;
 
 private:
-    void send(const std::string& message) const;
+    bool send(const std::string& message) const;
     std::shared_ptr<const Config> config_;
     std::string label_ = "global";
 #else
@@ -31,6 +33,8 @@ private:
     Profiler block(const std::string&) const { return *this; }
     void alloc(const std::string&, std::size_t) const {}
     void free(const std::string&) const {}
+    void flag(const std::string&) const {}
+    std::size_t memcheck(const std::string&) const { return 0; }
     void sop(const std::string&) const {}
     void eop(const std::string& = {}) const {}
 #endif
@@ -38,11 +42,15 @@ private:
 }
 
 #ifdef UNITPROF_DISABLED
+#define UNITPROF_FLAG(...) ((void)0)
+#define UNITPROF_MEMCHECK(...) (std::size_t{0})
 #define UNITPROF_ALLOC(...) ((void)0)
 #define UNITPROF_FREE(...) ((void)0)
 #define UNITPROF_SOP(...) ((void)0)
 #define UNITPROF_EOP(...) ((void)0)
 #else
+#define UNITPROF_FLAG(p, message) (p).flag(message)
+#define UNITPROF_MEMCHECK(p, operation) (p).memcheck(operation)
 #define UNITPROF_ALLOC(p, variable, size) (p).alloc(variable, size)
 #define UNITPROF_FREE(p, variable) (p).free(variable)
 #define UNITPROF_SOP(p, name) (p).sop(name)

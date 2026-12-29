@@ -26,6 +26,10 @@ Config read_config() {
             throw ProfilingError("Invalid rank in .unitprof: " + line);
 
         }
+        else if (key == "buffer_lines")
+        {
+            if (!(input >> config.buffer_lines) || config.buffer_lines < 1) throw ProfilingError("Invalid buffer_lines");
+        }
         else if (key == "output") input >> std::quoted(config.output);
         else if (key == "exclude") input >> std::quoted(config.excluded.emplace_back());
         else throw ProfilingError("Unknown .unitprof key: " + key);
