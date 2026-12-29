@@ -78,32 +78,28 @@ Trace::Trace(const Config& config) : path(config.output), limit(config.buffer_li
     buffer << std::setprecision(17);
 }
 
-void Trace::begin_row(const Event& event, const char* type, std::size_t depth) {
-    buffer << event.rank << ' ' << event.time << ' ' << type << ' ' << depth << ' ';
-}
+void Trace::write(const Event& event, const Worker& worker) {
+    static const std::map<std::string, std::string> types = {
+        {"SOP", "start"}, {"EOP", "end"}, {"ALLOC", "alloc"}, {"FREE", "free"}, {"FLAG", "flag"}
+    };
 
-void Trace::end_row() {
+    buffer << event.rank << ' ' << event.time << ' ' << types.at(event.type) << ' ' << worker.stack.size() << ' ';
+
+    if (event.type == "SOP" || event.type == "EOP")
+    {
+        const auto& frame = worker.stack.back();
+        buffer << std::quoted(frame.block) << ' ' << std::quoted(frame.name)
+               << ' ' << event.time - frame.start << " 0 ";
+
+        if (worker.total < frame.baseline) buffer << '-' << frame.baseline - worker.total;
+        else buffer << worker.total - frame.baseline;
+
+        buffer << ' ' << frame.peak;
+    }
+    else buffer << std::quoted(event.block) << ' ' << std::quoted(event.name) << " 0 " << event.bytes << " 0 0";
+
     buffer << '\n';
     if (++lines >= limit) flush();
-}
-
-void Trace::operation(const Event& event, const char* type, const Worker& worker) {
-    const auto& frame = worker.stack.back();
-    begin_row(event, type, worker.stack.size());
-    buffer << std::quoted(frame.block) << ' ' << std::quoted(frame.name)
-           << ' ' << event.time - frame.start << " 0 ";
-
-    if (worker.total < frame.baseline) buffer << '-' << frame.baseline - worker.total;
-    else buffer << worker.total - frame.baseline;
-
-    buffer << ' ' << frame.peak;
-    end_row();
-}
-
-void Trace::observation(const Event& event, const char* type, std::size_t depth, std::size_t bytes) {
-    begin_row(event, type, depth);
-    buffer << std::quoted(event.block) << ' ' << std::quoted(event.name) << " 0 " << bytes << " 0 0";
-    end_row();
 }
 
 void Trace::flush() {
@@ -121,7 +117,7 @@ void Trace::flush() {
 
 Recorder::Recorder(int size, const Config& config) : workers(size), trace(config) {}
 
-void Recorder::record(const Event& event, MPI_Comm comm) {
+void Recorder::record(Event event, MPI_Comm comm) {
     if (event.type == "SOP") start(event);
     else if (event.type == "EOP") end(event);
     else if (event.type == "ALLOC") allocate(event);
@@ -134,30 +130,31 @@ void Recorder::record(const Event& event, MPI_Comm comm) {
 void Recorder::start(const Event& event) {
     auto& worker = workers[event.rank];
     worker.start(event);
-    trace.operation(event, "start", worker);
+    trace.write(event, worker);
 }
 
 void Recorder::end(const Event& event) {
     workers[event.rank].end(event, [&](const Worker& worker) {
-        trace.operation(event, "end", worker);
+        trace.write(event, worker);
     });
 }
 
 void Recorder::allocate(const Event& event) {
     auto& worker = workers[event.rank];
     worker.allocate(event);
-    trace.observation(event, "alloc", worker.stack.size(), event.bytes);
+    trace.write(event, worker);
 }
 
-void Recorder::free(const Event& event) {
+void Recorder::free(Event& event) {
     auto& worker = workers[event.rank];
     const auto before = worker.total;
     worker.free(event);
-    trace.observation(event, "free", worker.stack.size(), before - worker.total);
+    event.bytes = before - worker.total;
+    trace.write(event, worker);
 }
 
 void Recorder::flag(const Event& event) {
-    trace.observation(event, "flag", workers[event.rank].stack.size());
+    trace.write(event, workers[event.rank]);
 }
 
 void Recorder::memcheck(const Event& event, MPI_Comm comm) const {
