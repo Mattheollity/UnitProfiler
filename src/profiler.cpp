@@ -53,10 +53,10 @@ Profiler Profiler::block(std::string label) const {
     return result;
 }
 
-bool Profiler::send(const std::string& message) const {
+void Profiler::send(const std::string& message) const {
     const auto& excluded = config_->excluded;
-    if (!config_->enabled) return false;
-    if (std::find(excluded.begin(), excluded.end(), label_) != excluded.end()) return false;
+    if (!config_->enabled) return;
+    if (std::find(excluded.begin(), excluded.end(), label_) != excluded.end()) return;
 
     std::ostringstream text;
     text << std::setprecision(17) << MPI_Wtime() << ' ' << message;
@@ -64,7 +64,6 @@ bool Profiler::send(const std::string& message) const {
 
     if (data.size() > INT_MAX) throw ProfilingError("Profiling event too large");
     MPI_Send(data.data(), static_cast<int>(data.size()), MPI_CHAR, config_->parent, 0, MPI_COMM_WORLD);
-    return true;
 }
 
 void Profiler::sop(const std::string& name) const {
@@ -88,13 +87,7 @@ void Profiler::flag(const std::string& message) const {
     send("FLAG " + field(label_) + " " + field(message));
 }
 
-std::size_t Profiler::memcheck(const std::string& operation) const {
-    if (!send("MEMCHECK " + field(label_) + " " + field(operation))) return 0;
-
-    unsigned long long reply[2];
-    MPI_Recv(reply, 2, MPI_UNSIGNED_LONG_LONG, config_->parent, 1, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    if (!reply[0]) throw ProfilingError("No active operation: " + operation);
-
-    return reply[1];
+void Profiler::memcheck(const std::string& operation) const {
+    send("MEMCHECK " + field(label_) + " " + field(operation));
 }
 }

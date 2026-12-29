@@ -80,7 +80,7 @@ Trace::Trace(const Config& config) : path(config.output), limit(config.buffer_li
 
 void Trace::write(const Event& event, const Worker& worker) {
     static const std::map<std::string, std::string> types = {
-        {"SOP", "start"}, {"EOP", "end"}, {"ALLOC", "alloc"}, {"FREE", "free"}, {"FLAG", "flag"}
+        {"SOP", "start"}, {"EOP", "end"}, {"ALLOC", "alloc"}, {"FREE", "free"}, {"FLAG", "flag"}, {"MEMCHECK", "memcheck"}
     };
 
     buffer << event.rank << ' ' << event.time << ' ' << types.at(event.type) << ' ' << worker.stack.size() << ' ';
@@ -117,13 +117,13 @@ void Trace::flush() {
 
 Recorder::Recorder(int size, const Config& config) : workers(size), trace(config) {}
 
-void Recorder::record(Event event, MPI_Comm comm) {
+void Recorder::record(Event event) {
     if (event.type == "SOP") start(event);
     else if (event.type == "EOP") end(event);
     else if (event.type == "ALLOC") allocate(event);
     else if (event.type == "FREE") free(event);
     else if (event.type == "FLAG") flag(event);
-    else if (event.type == "MEMCHECK") memcheck(event, comm);
+    else if (event.type == "MEMCHECK") memcheck(event);
     else throw ProfilingError("Unknown event: " + event.type);
 }
 
@@ -157,13 +157,13 @@ void Recorder::flag(const Event& event) {
     trace.write(event, workers[event.rank]);
 }
 
-void Recorder::memcheck(const Event& event, MPI_Comm comm) const {
+void Recorder::memcheck(Event& event) {
     const auto& worker = workers[event.rank];
     auto target = worker.find(event.name);
-    auto bytes = target ? worker.allocated_memory(worker.stack[*target]) : 0;
+    if (!target) throw ProfilingError("No active operation on rank " + std::to_string(event.rank) + ": " + event.name);
 
-    unsigned long long reply[] = {target.has_value(), bytes};
-    MPI_Send(reply, 2, MPI_UNSIGNED_LONG_LONG, event.rank, 1, comm);
+    event.bytes = worker.allocated_memory(worker.stack[*target]);
+    trace.write(event, worker);
 }
 
 void Recorder::listen(MPI_Comm comm) {
@@ -182,7 +182,7 @@ void Recorder::listen(MPI_Comm comm) {
             if (!workers[rank].stack.empty()) throw ProfilingError("Unclosed operation on rank " + std::to_string(rank));
             --remaining;
         }
-        else record(Event::parse(rank, data), comm);
+        else record(Event::parse(rank, data));
     }
     trace.flush();
 }
