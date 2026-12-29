@@ -29,7 +29,7 @@ Profiler::Profiler() : config_(std::make_shared<const Config>(read_config())) {
 
 Profiler Profiler::block(std::string label) const {
     auto result = *this;
-    result.label_ = std::move(label);
+    result.label_ = label;
     return result;
 }
 
