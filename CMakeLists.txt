@@ -14,7 +14,16 @@ set_target_properties(unitprof_disabled PROPERTIES EXPORT_NAME Disabled)
 add_library(UnitProfiler::Disabled ALIAS unitprof_disabled)
 target_compile_definitions(unitprof_disabled INTERFACE UNITPROF_DISABLED)
 
-foreach(target unitprof_runtime unitprof_disabled)
+add_library(unitprof_recorder STATIC
+  src/event.cpp
+  src/worker.cpp
+  src/trace.cpp
+  src/recorder.cpp)
+set_target_properties(unitprof_recorder PROPERTIES EXPORT_NAME Recorder POSITION_INDEPENDENT_CODE ON)
+add_library(UnitProfiler::Recorder ALIAS unitprof_recorder)
+target_link_libraries(unitprof_recorder PUBLIC MPI::MPI_CXX PRIVATE unitprof_runtime)
+
+foreach(target unitprof_runtime unitprof_disabled unitprof_recorder)
   target_include_directories(${target} INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
@@ -31,15 +40,15 @@ else()
   target_link_libraries(unitprof INTERFACE unitprof_disabled)
 endif()
 
-add_executable(unitprof-recorder src/recorder.cpp src/config.cpp)
-target_include_directories(unitprof-recorder PRIVATE include)
-target_compile_features(unitprof-recorder PRIVATE cxx_std_17)
-target_link_libraries(unitprof-recorder PRIVATE MPI::MPI_CXX)
+add_executable(unitprof-recorder src/main.cpp)
+set_target_properties(unitprof-recorder PROPERTIES EXPORT_NAME RecorderWithMain)
+add_executable(UnitProfiler::RecorderWithMain ALIAS unitprof-recorder)
+target_link_libraries(unitprof-recorder PRIVATE UnitProfiler::Recorder)
 
 set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/UnitProfiler")
-install(TARGETS unitprof_runtime unitprof_disabled unitprof-recorder EXPORT UnitProfilerTargets
+install(TARGETS unitprof_runtime unitprof_disabled unitprof_recorder unitprof-recorder EXPORT UnitProfilerTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-install(FILES include/profiler.hpp DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(EXPORT UnitProfilerTargets NAMESPACE UnitProfiler:: DESTINATION "${package_dir}")
 export(EXPORT UnitProfilerTargets NAMESPACE UnitProfiler:: FILE UnitProfilerTargets.cmake)
 configure_package_config_file(cmake/UnitProfilerConfig.cmake.in
@@ -57,9 +66,9 @@ if(UNITPROF_BUILD_TESTS)
   if(UNITPROF_ENABLE)
     add_executable(external tests/external.cpp)
     target_link_libraries(external PRIVATE unitprof MPI::MPI_CXX)
-    add_test(NAME automatic COMMAND ${MPIEXEC_EXECUTABLE} -n 2 $<TARGET_FILE:example> : -n 1 $<TARGET_FILE:unitprof-recorder>)
+    add_test(NAME automatic COMMAND ${MPIEXEC_EXECUTABLE} -n 2 $<TARGET_FILE:example> : -n 1 $<TARGET_FILE:UnitProfiler::RecorderWithMain>)
     add_test(NAME trace COMMAND ${CMAKE_COMMAND} -DTRACE=trace.log -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/check.cmake)
-    add_test(NAME external COMMAND ${MPIEXEC_EXECUTABLE} -n 1 $<TARGET_FILE:unitprof-recorder> : -n 1 $<TARGET_FILE:external>)
+    add_test(NAME external COMMAND ${MPIEXEC_EXECUTABLE} -n 1 $<TARGET_FILE:UnitProfiler::RecorderWithMain> : -n 1 $<TARGET_FILE:external>)
     set_tests_properties(trace PROPERTIES DEPENDS automatic)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/rank0")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/rank0/.unitprof" "parent 0\nbuffer_lines 3\n")

@@ -1,63 +1,9 @@
 #pragma once
-#include "profiler.hpp"
-#include "config.hpp"
-#include <algorithm>
-#include <optional>
-#include <fstream>
-#include <iomanip>
-#include <iostream>
-#include <limits>
-#include <map>
+#include "trace.hpp"
 #include <mpi.h>
-#include <sstream>
+#include <vector>
 
 namespace unitprof {
-struct Event {
-    int rank;
-    double time;
-    std::string type, block, name;
-    std::size_t bytes = 0;
-
-    static Event parse(int rank, const std::string& data);
-};
-
-struct Frame {
-    std::string block, name;
-    double start;
-    std::size_t baseline, peak, first_allocation;
-};
-
-struct Allocation {
-    std::size_t id, bytes;
-};
-
-struct Worker {
-    std::vector<Frame> stack;
-    std::map<std::pair<std::string, std::string>, std::vector<Allocation>> allocations;
-    std::size_t total = 0;
-    std::size_t next_id = 0;
-
-    void start(const Event& event);
-    void end();
-    void allocate(const Event& event);
-    void free(const Event& event);
-
-    std::optional<std::size_t> find(const std::string& name) const;
-    void allocated_memory(Event& event) const;
-};
-
-class Trace {
-    std::string path;
-    std::ostringstream buffer;
-    int limit;
-    int lines = 0;
-
-public:
-    explicit Trace(const Config& config);
-    void write(const Event& event, const Worker& worker);
-    void flush();
-};
-
 class Recorder {
     std::vector<Worker> workers;
     Trace trace;
